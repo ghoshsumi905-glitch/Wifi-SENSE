@@ -686,7 +686,12 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
           </div>
           <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
             <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>IP Address</div>
-            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>{ipInfo.loading ? "Loading..." : ipInfo.ip ?? "Unavailable"}</div>
+            <div
+              className="font-mono"
+              style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA", wordBreak: "break-all", overflowWrap: "anywhere" }}
+            >
+              {ipInfo.loading ? "Loading..." : ipInfo.ip ?? "Unavailable"}
+            </div>
           </div>
           <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
             <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Live Test Result</div>
