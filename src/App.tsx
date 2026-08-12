@@ -83,6 +83,7 @@ function avgRssi(nets: Network[]): number {
 }
 
 type RealConnectionStats = {
+  supported: boolean;
   effectiveType: string;
   downlinkMbps: number | null;
   rttMs: number | null;
@@ -91,6 +92,7 @@ type RealConnectionStats = {
 
 function useRealConnection() {
   const [connectionStats, setConnectionStats] = useState<RealConnectionStats>(() => ({
+    supported: false,
     effectiveType: "unknown",
     downlinkMbps: null as number | null,
     rttMs: null as number | null,
@@ -106,6 +108,7 @@ function useRealConnection() {
 
     const syncConnection = () => {
       setConnectionStats({
+        supported: Boolean(connection),
         effectiveType: connection?.effectiveType ?? "unknown",
         downlinkMbps: typeof connection?.downlink === "number" ? connection.downlink : null,
         rttMs: typeof connection?.rtt === "number" ? connection.rtt : null,
@@ -566,6 +569,7 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
 
   const congestionScore = Math.round((networks.filter(n => n.channel === 6 || n.channel === 1 || n.channel === 11).length / networks.length) * 10);
   const color = getSignalColor(selected.rssi);
+  const unsupportedConnectionText = "Not supported on this browser";
 
   return (
     <div style={{ flex: 1, overflow: "auto", padding: "24px" }}>
@@ -656,15 +660,29 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
           <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
             <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Connection Type</div>
-            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>{connection.effectiveType}</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>
+              {connection.supported ? connection.effectiveType : unsupportedConnectionText}
+            </div>
           </div>
           <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
             <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Browser Downlink</div>
-            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>{connection.downlinkMbps === null ? "unknown" : `${connection.downlinkMbps.toFixed(1)} Mbps`}</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>
+              {connection.supported
+                ? connection.downlinkMbps === null
+                  ? "unknown"
+                  : `${connection.downlinkMbps.toFixed(1)} Mbps`
+                : unsupportedConnectionText}
+            </div>
           </div>
           <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
             <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Browser RTT</div>
-            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>{connection.rttMs === null ? "unknown" : `${connection.rttMs} ms`}</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>
+              {connection.supported
+                ? connection.rttMs === null
+                  ? "unknown"
+                  : `${connection.rttMs} ms`
+                : unsupportedConnectionText}
+            </div>
           </div>
           <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
             <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Online Status</div>
