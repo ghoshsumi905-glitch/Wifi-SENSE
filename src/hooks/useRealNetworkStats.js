@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+// Scaffold hook for extracting browser connection stats outside App.tsx; currently not wired into the active dashboard flow.
 function getConnectionInfo() {
   if (typeof navigator === "undefined") {
     return null;

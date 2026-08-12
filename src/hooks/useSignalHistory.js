@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+// Scaffold hook for chart-ready RSSI history tracking; not wired yet because the current history flow is inline in App.tsx.
 export function useSignalHistory(networkId, networks = []) {
   const [history, setHistory] = useState([]);
 

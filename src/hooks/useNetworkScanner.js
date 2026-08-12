@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { generateMockNetworks } from "../utils/mockNetworks";
 
+// Scaffold hook for future modularization of scan simulation logic; currently App.tsx owns live network updates.
 function clampRssi(rssi) {
   return Math.min(-30, Math.max(-90, rssi));
 }

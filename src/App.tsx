@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { useIpInfo } from "./hooks/useIpInfo";
 import { useLiveSpeedTest } from "./hooks/useLiveSpeedTest";
+import { getVerdict } from "./utils/verdict";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -555,6 +556,17 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
   const ch6Count = networks.filter(n => n.channel === 6).length;
   const ipInfo = useIpInfo();
   const speedTest = useLiveSpeedTest();
+  const verdict = getVerdict(
+    speedTest.rttMs,
+    speedTest.downloadMbps,
+    connection.supported ? connection.effectiveType : null,
+  );
+  const verdictStyles: Record<"excellent" | "good" | "fair" | "poor", { bg: string; border: string; heading: string }> = {
+    excellent: { bg: "rgba(34,197,94,0.14)", border: "rgba(34,197,94,0.38)", heading: "#22C55E" },
+    good: { bg: "rgba(59,130,246,0.14)", border: "rgba(59,130,246,0.38)", heading: "#60A5FA" },
+    fair: { bg: "rgba(245,158,11,0.14)", border: "rgba(245,158,11,0.38)", heading: "#F59E0B" },
+    poor: { bg: "rgba(239,68,68,0.14)", border: "rgba(239,68,68,0.38)", heading: "#EF4444" },
+  };
   const [histData, setHistData] = useState(() => generateHistoryData(selected.rssi));
   const [loading, setLoading] = useState(false);
 
@@ -723,6 +735,21 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
           </div>
         </div>
 
+        <div
+          style={{
+            marginTop: 12,
+            borderRadius: 10,
+            padding: "14px 16px",
+            background: verdictStyles[verdict.tier].bg,
+            border: `1px solid ${verdictStyles[verdict.tier].border}`,
+          }}
+        >
+          <div style={{ fontSize: 18, fontWeight: 800, color: verdictStyles[verdict.tier].heading, letterSpacing: "-0.02em", marginBottom: 5 }}>
+            {verdict.label}
+          </div>
+          <div style={{ fontSize: 12, color: "#B7C0D3" }}>{verdict.reasoning}</div>
+        </div>
+
         {ipInfo.error && (
           <div style={{ marginTop: 10, fontSize: 11, color: "#F59E0B" }}>
             IP lookup issue: {ipInfo.error}
@@ -734,9 +761,51 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
       <div className="dashboard-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1.2fr", gap: 16 }}>
         {/* Network list */}
         <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "#8B93A7", textTransform: "uppercase", letterSpacing: "0.06em" }}>Nearby Networks</span>
-            <span className="font-mono" style={{ fontSize: 11, color: "#4B5468" }}>sorted by signal</span>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, marginBottom: 8 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "#C4B5FD", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 3 }}>
+                Network Intelligence Simulation
+              </div>
+              <div style={{ fontSize: 11, color: "#4B5468" }}>
+                Demonstrates multi-access-point monitoring at scale — deployable with real RSSI hardware (ESP32/WiFi scanner)
+              </div>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+              <span
+                className="font-mono"
+                style={{
+                  fontSize: 10,
+                  fontWeight: 700,
+                  color: "#C4B5FD",
+                  background: "rgba(139,92,246,0.16)",
+                  border: "1px solid rgba(139,92,246,0.35)",
+                  borderRadius: 999,
+                  padding: "2px 7px",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                SIM
+              </span>
+              <span
+                title="This section simulates a multi-network environment since browsers cannot read WiFi RSSI directly (OS-level restriction on all devices). Your Live Data card above is 100% real."
+                style={{
+                  width: 18,
+                  height: 18,
+                  borderRadius: "50%",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: "#C4B5FD",
+                  background: "rgba(139,92,246,0.16)",
+                  border: "1px solid rgba(139,92,246,0.35)",
+                  cursor: "help",
+                }}
+              >
+                i
+              </span>
+            </div>
           </div>
           {loading ? (
             Array(4).fill(0).map((_, i) => <SkeletonNetworkItem key={i} />)
