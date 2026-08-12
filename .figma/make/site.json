@@ -1,0 +1,10 @@
+{
+  "description": "Monitor and analyze Wi-Fi networks with a sleek dashboard offering real-time signal strength, security status, and channel congestion insights for optimal connectivity.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

@@ -1,0 +1,128 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --color-base: #0B0E14;
+  --color-surface: #141821;
+  --color-surface-glass: rgba(20, 24, 33, 0.6);
+  --color-border: #1F2430;
+  --color-border-subtle: rgba(31, 36, 48, 0.6);
+  --color-text-primary: #F5F7FA;
+  --color-text-secondary: #8B93A7;
+  --color-accent: #3B82F6;
+  --color-accent-glow: rgba(59, 130, 246, 0.25);
+  --color-signal-excellent: #22C55E;
+  --color-signal-fair: #F59E0B;
+  --color-signal-weak: #EF4444;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --radius-card: 12px;
+  --radius-sm: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #0B0E14;
+  color: #F5F7FA;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Scrollbar styles */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #1F2430;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2a3142;
+}
+
+/* Dot grid background */
+.dot-grid {
+  background-image: radial-gradient(circle, rgba(59, 130, 246, 0.12) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Glassmorphism card */
+.glass-card {
+  background: rgba(20, 24, 33, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* Glow effects */
+.glow-green { box-shadow: 0 0 12px rgba(34, 197, 94, 0.2); }
+.glow-amber { box-shadow: 0 0 12px rgba(245, 158, 11, 0.2); }
+.glow-red { box-shadow: 0 0 12px rgba(239, 68, 68, 0.2); }
+.glow-blue { box-shadow: 0 0 16px rgba(59, 130, 246, 0.25); }
+
+/* Pulsing dot */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.85); }
+}
+.pulse-dot {
+  animation: pulse-dot 1.8s ease-in-out infinite;
+}
+
+/* Scanning animation */
+@keyframes scan-line {
+  0% { top: 0; }
+  100% { top: 100%; }
+}
+
+/* Skeleton shimmer */
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #141821 25%, #1a2030 50%, #141821 75%);
+  background-size: 400px 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 6px;
+}
+
+/* Hover transition */
+.network-item {
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.network-item:hover {
+  background: rgba(59, 130, 246, 0.05);
+  border-color: rgba(59, 130, 246, 0.25);
+  transform: translateX(2px);
+}
+.network-item.selected {
+  background: rgba(59, 130, 246, 0.08);
+  border-color: rgba(59, 130, 246, 0.4);
+}
+
+/* Chart tooltip */
+.recharts-tooltip-wrapper .custom-tooltip {
+  background: #141821;
+  border: 1px solid #1F2430;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
