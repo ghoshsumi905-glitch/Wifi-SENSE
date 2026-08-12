@@ -1,11 +1,23 @@
 import { useEffect, useState } from "react";
 
-interface IpApiResponse {
-  query?: string;
+interface IpWhoIsResponse {
+  success?: boolean;
+  ip?: string;
   city?: string;
-  regionName?: string;
+  region?: string;
   country?: string;
-  isp?: string;
+  connection?: {
+    isp?: string;
+  };
+  message?: string;
+}
+
+interface IpApiCoResponse {
+  ip?: string;
+  city?: string;
+  region?: string;
+  country_name?: string;
+  country?: string;
   org?: string;
 }
 
@@ -33,33 +45,66 @@ export function useIpInfo() {
   useEffect(() => {
     let cancelled = false;
 
-    const fetchIpInfo = async () => {
+    const fromIpWhoIs = async (): Promise<Omit<IpInfoState, "loading" | "error"> | null> => {
       try {
-        const response = await fetch("https://ip-api.com/json/", { cache: "no-store" });
-        if (!response.ok) {
-          throw new Error(`IP lookup failed with status ${response.status}`);
-        }
+        const response = await fetch("https://ipwho.is/", { cache: "no-store" });
+        if (!response.ok) return null;
 
-        const payload = (await response.json()) as IpApiResponse;
+        const payload = (await response.json()) as IpWhoIsResponse;
+        if (!payload.success) return null;
+
+        return {
+          ip: payload.ip ?? null,
+          city: payload.city ?? null,
+          region: payload.region ?? null,
+          country: payload.country ?? null,
+          isp: payload.connection?.isp ?? null,
+        };
+      } catch {
+        return null;
+      }
+    };
+
+    const fromIpApiCo = async (): Promise<Omit<IpInfoState, "loading" | "error"> | null> => {
+      try {
+        const response = await fetch("https://ipapi.co/json/", { cache: "no-store" });
+        if (!response.ok) return null;
+
+        const payload = (await response.json()) as IpApiCoResponse;
+        return {
+          ip: payload.ip ?? null,
+          city: payload.city ?? null,
+          region: payload.region ?? null,
+          country: payload.country_name ?? payload.country ?? null,
+          isp: payload.org ?? null,
+        };
+      } catch {
+        return null;
+      }
+    };
+
+    const fetchIpInfo = async () => {
+      const providers = [fromIpWhoIs, fromIpApiCo];
+
+      for (const provider of providers) {
+        const result = await provider();
+        if (!result) continue;
         if (cancelled) return;
 
         setState({
-          ip: payload.query ?? null,
-          city: payload.city ?? null,
-          region: payload.regionName ?? null,
-          country: payload.country ?? null,
-          isp: payload.isp ?? payload.org ?? null,
+          ...result,
           loading: false,
           error: null,
         });
-      } catch (error) {
-        if (cancelled) return;
-        setState((prev) => ({
-          ...prev,
-          loading: false,
-          error: error instanceof Error ? error.message : "Unable to fetch IP information.",
-        }));
+        return;
       }
+
+      if (cancelled) return;
+      setState((prev) => ({
+        ...prev,
+        loading: false,
+        error: "Location lookup unavailable (rate-limited or blocked by network)",
+      }));
     };
 
     fetchIpInfo();
@@ -71,4 +116,3 @@ export function useIpInfo() {
 
   return state;
 }
-
