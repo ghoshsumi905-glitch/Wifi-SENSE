@@ -14,6 +14,8 @@ import {
   Cell,
   Legend,
 } from "recharts";
+import { useIpInfo } from "./hooks/useIpInfo";
+import { useLiveSpeedTest } from "./hooks/useLiveSpeedTest";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -80,8 +82,15 @@ function avgRssi(nets: Network[]): number {
   return Math.round(nets.reduce((s, n) => s + n.rssi, 0) / nets.length);
 }
 
+type RealConnectionStats = {
+  effectiveType: string;
+  downlinkMbps: number | null;
+  rttMs: number | null;
+  online: boolean;
+};
+
 function useRealConnection() {
-  const [connectionStats, setConnectionStats] = useState(() => ({
+  const [connectionStats, setConnectionStats] = useState<RealConnectionStats>(() => ({
     effectiveType: "unknown",
     downlinkMbps: null as number | null,
     rttMs: null as number | null,
@@ -530,16 +539,19 @@ function EmptyState() {
 
 // ─── Screen 1: Dashboard ──────────────────────────────────────────────────────
 
-function Dashboard({ networks, selectedId, onSelect, onDetail }: {
+function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
   networks: Network[];
   selectedId: string;
   onSelect: (id: string) => void;
   onDetail: () => void;
+  connection: RealConnectionStats;
 }) {
   const selected = networks.find(n => n.id === selectedId) || networks[0];
   const strongest = networks.reduce((a, b) => a.rssi > b.rssi ? a : b);
   const avg = avgRssi(networks);
   const ch6Count = networks.filter(n => n.channel === 6).length;
+  const ipInfo = useIpInfo();
+  const speedTest = useLiveSpeedTest();
   const [histData, setHistData] = useState(() => generateHistoryData(selected.rssi));
   const [loading, setLoading] = useState(false);
 
@@ -587,6 +599,112 @@ function Dashboard({ networks, selectedId, onSelect, onDetail }: {
           accent="#F59E0B"
           icon={<svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>}
         />
+      </div>
+
+      {/* Live connection card */}
+      <div className="glass-card" style={{ borderRadius: 12, padding: "18px 20px", marginBottom: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "#F5F7FA", letterSpacing: "-0.01em" }}>
+              Live Data — Your Actual Connection
+            </span>
+            <span
+              className="font-mono"
+              style={{
+                fontSize: 10,
+                fontWeight: 700,
+                color: "#60A5FA",
+                background: "rgba(59,130,246,0.16)",
+                border: "1px solid rgba(59,130,246,0.35)",
+                borderRadius: 999,
+                padding: "2px 7px",
+                letterSpacing: "0.05em",
+              }}
+            >
+              LIVE
+            </span>
+          </div>
+          <button
+            onClick={speedTest.runTest}
+            disabled={speedTest.testing}
+            style={{
+              background: speedTest.testing ? "rgba(59,130,246,0.08)" : "rgba(59,130,246,0.14)",
+              border: "1px solid rgba(59,130,246,0.35)",
+              borderRadius: 8,
+              padding: "6px 12px",
+              color: speedTest.testing ? "#8B93A7" : "#60A5FA",
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: speedTest.testing ? "default" : "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            {speedTest.testing && (
+              <svg width={12} height={12} viewBox="0 0 24 24" fill="none" style={{ display: "block" }}>
+                <circle cx={12} cy={12} r={9} stroke="currentColor" strokeOpacity="0.35" strokeWidth={2} />
+                <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+                  <animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite" />
+                </path>
+              </svg>
+            )}
+            {speedTest.testing ? "Testing..." : "Run Live Speed Test"}
+          </button>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
+          <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
+            <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Connection Type</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>{connection.effectiveType}</div>
+          </div>
+          <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
+            <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Browser Downlink</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>{connection.downlinkMbps === null ? "unknown" : `${connection.downlinkMbps.toFixed(1)} Mbps`}</div>
+          </div>
+          <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
+            <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Browser RTT</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>{connection.rttMs === null ? "unknown" : `${connection.rttMs} ms`}</div>
+          </div>
+          <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
+            <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Online Status</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: connection.online ? "#22C55E" : "#EF4444" }}>{connection.online ? "Online" : "Offline"}</div>
+          </div>
+          <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
+            <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>ISP</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>
+              {ipInfo.loading ? "Loading..." : ipInfo.isp ?? "Unavailable"}
+            </div>
+          </div>
+          <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
+            <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Location</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>
+              {ipInfo.loading
+                ? "Loading..."
+                : [ipInfo.city, ipInfo.region, ipInfo.country].filter(Boolean).join(", ") || "Unavailable"}
+            </div>
+          </div>
+          <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
+            <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>IP Address</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>{ipInfo.loading ? "Loading..." : ipInfo.ip ?? "Unavailable"}</div>
+          </div>
+          <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 10, padding: "12px 14px" }}>
+            <div style={{ fontSize: 11, color: "#8B93A7", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Live Test Result</div>
+            <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, color: "#F5F7FA" }}>
+              {speedTest.testing
+                ? "Testing..."
+                : speedTest.rttMs === null && speedTest.downloadMbps === null
+                  ? "Run test"
+                  : `${speedTest.rttMs === null ? "--" : `${speedTest.rttMs} ms`} · ${speedTest.downloadMbps === null ? "--" : `${speedTest.downloadMbps} Mbps`}`}
+            </div>
+          </div>
+        </div>
+
+        {ipInfo.error && (
+          <div style={{ marginTop: 10, fontSize: 11, color: "#F59E0B" }}>
+            IP lookup issue: {ipInfo.error}
+          </div>
+        )}
       </div>
 
       {/* Body */}
@@ -1005,7 +1123,7 @@ export default function App() {
 
   const selectedNetwork = networks.find(n => n.id === selectedId) || networks[0];
 
-  useRealConnection();
+  const connection = useRealConnection();
 
   // Simulate live scan updates and pulse status in sync with data refreshes.
   useEffect(() => {
@@ -1059,6 +1177,7 @@ export default function App() {
             selectedId={selectedId}
             onSelect={setSelectedId}
             onDetail={() => setScreen("detail")}
+            connection={connection}
           />
         )}
         {screen === "detail" && (
