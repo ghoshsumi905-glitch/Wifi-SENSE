@@ -10,7 +10,12 @@ export function getVerdict(
   rttMs: number | null,
   downloadMbps: number | null,
   effectiveType: string | null,
+  error: string | null = null,
 ): VerdictResult {
+  if (error) {
+    return { label: "Speed test failed", tier: "poor", reasoning: `${error} Check your connection and run it again.` };
+  }
+
   if (rttMs === null || downloadMbps === null) {
     return {
       label: "Run the speed test to see your verdict",

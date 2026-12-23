@@ -16,11 +16,17 @@ import {
 } from "recharts";
 import { useIpInfo } from "./hooks/useIpInfo";
 import { useLiveSpeedTest } from "./hooks/useLiveSpeedTest";
+import { useLiveHistory } from "./hooks/useLiveHistory";
 import { getVerdict } from "./utils/verdict";
+import {
+  SIGNAL_LEVELS,
+  getChannelCongestion,
+  getSignalQuality,
+  getSignalStrength,
+} from "./utils/signalScoring";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type SignalStrength = "excellent" | "fair" | "weak";
 type Band = "2.4GHz" | "5GHz" | "6GHz";
 type Security = "WPA3" | "WPA2" | "WEP" | "Open";
 
@@ -52,24 +58,12 @@ const NETWORKS_SEED: Network[] = [
   { id: "n8", ssid: "NETGEAR44", bssid: "9C:3D:CF:BB:56:E0", rssi: -58, band: "2.4GHz", channel: 6, security: "WEP", frequency: 2437, stability: 61, history: [-59,-58,-61,-58,-57,-60,-58,-59,-60,-57,-59,-58] },
 ];
 
-function getSignalStrength(rssi: number): SignalStrength {
-  if (rssi >= -55) return "excellent";
-  if (rssi >= -65) return "fair";
-  return "weak";
-}
-
 function getSignalColor(rssi: number): string {
-  const s = getSignalStrength(rssi);
-  if (s === "excellent") return "#22C55E";
-  if (s === "fair") return "#F59E0B";
-  return "#EF4444";
+  return getSignalQuality(rssi).color;
 }
 
 function getSignalLabel(rssi: number): string {
-  const s = getSignalStrength(rssi);
-  if (s === "excellent") return "Excellent";
-  if (s === "fair") return "Fair";
-  return "Weak";
+  return getSignalQuality(rssi).label;
 }
 
 function getSignalGlow(rssi: number): string {
@@ -133,24 +127,11 @@ function useRealConnection() {
   return connectionStats;
 }
 
-// ─── Sparkline History ────────────────────────────────────────────────────────
-
-function generateHistoryData(base: number, points = 60): { t: string; v: number }[] {
-  const data = [];
-  let val = base;
-  for (let i = 0; i < points; i++) {
-    val = Math.max(-90, Math.min(-25, val + (Math.random() - 0.5) * 3));
-    data.push({ t: `${i}s`, v: Math.round(val) });
-  }
-  return data;
-}
-
 // ─── Signal Bars ──────────────────────────────────────────────────────────────
 
 function SignalBars({ rssi, size = "md" }: { rssi: number; size?: "sm" | "md" | "lg" }) {
   const color = getSignalColor(rssi);
-  const strength = getSignalStrength(rssi);
-  const filled = strength === "excellent" ? 4 : strength === "fair" ? 3 : rssi >= -72 ? 2 : 1;
+  const filled = getSignalQuality(rssi).bars;
   const heights = size === "sm" ? [5, 8, 11, 14] : size === "lg" ? [10, 16, 22, 28] : [7, 11, 15, 19];
   const w = size === "sm" ? 3 : size === "lg" ? 5 : 4;
   const gap = 2;
@@ -287,13 +268,6 @@ function ArcGauge({ rssi }: { rssi: number }) {
 
   const color = getSignalColor(rssi);
   const trackColor = "rgba(31,36,48,0.8)";
-
-  // Gradient arc segments
-  const segments = [
-    { from: startAngle, to: startAngle + totalAngle * 0.33, color: "#EF4444" },
-    { from: startAngle + totalAngle * 0.33, to: startAngle + totalAngle * 0.66, color: "#F59E0B" },
-    { from: startAngle + totalAngle * 0.66, to: endAngle, color: "#22C55E" },
-  ];
 
   return (
     <svg width={size} height={size} style={{ overflow: "visible" }}>
@@ -470,24 +444,6 @@ function KpiCard({ label, value, sub, accent, icon }: { label: string; value: st
   );
 }
 
-// ─── Skeleton Loader ──────────────────────────────────────────────────────────
-
-function SkeletonNetworkItem() {
-  return (
-    <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 12, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-        <div className="skeleton" style={{ width: 22, height: 22, borderRadius: "50%" }} />
-        <div className="skeleton" style={{ flex: 1, height: 14 }} />
-        <div className="skeleton" style={{ width: 48, height: 20, borderRadius: 999 }} />
-      </div>
-      <div style={{ display: "flex", gap: 8 }}>
-        <div className="skeleton" style={{ width: 70, height: 12 }} />
-        <div className="skeleton" style={{ width: 50, height: 12 }} />
-      </div>
-    </div>
-  );
-}
-
 // ─── Network List Item ────────────────────────────────────────────────────────
 
 function NetworkListItem({ net, selected, onClick }: { net: Network; selected: boolean; onClick: () => void }) {
@@ -553,13 +509,14 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
   const selected = networks.find(n => n.id === selectedId) || networks[0];
   const strongest = networks.reduce((a, b) => a.rssi > b.rssi ? a : b);
   const avg = avgRssi(networks);
-  const ch6Count = networks.filter(n => n.channel === 6).length;
+  const ch6Count = networks.filter(n => n.band === "2.4GHz" && n.channel === 6).length;
   const ipInfo = useIpInfo();
   const speedTest = useLiveSpeedTest();
   const verdict = getVerdict(
     speedTest.rttMs,
     speedTest.downloadMbps,
     connection.supported ? connection.effectiveType : null,
+    speedTest.error,
   );
   const verdictStyles: Record<"excellent" | "good" | "fair" | "poor", { bg: string; border: string; heading: string }> = {
     excellent: { bg: "rgba(34,197,94,0.14)", border: "rgba(34,197,94,0.38)", heading: "#22C55E" },
@@ -567,19 +524,9 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
     fair: { bg: "rgba(245,158,11,0.14)", border: "rgba(245,158,11,0.38)", heading: "#F59E0B" },
     poor: { bg: "rgba(239,68,68,0.14)", border: "rgba(239,68,68,0.38)", heading: "#EF4444" },
   };
-  const [histData, setHistData] = useState(() => generateHistoryData(selected.rssi));
-  const [loading, setLoading] = useState(false);
+  const histData = useLiveHistory(selected, 60);
 
-  useEffect(() => {
-    setLoading(true);
-    const t = setTimeout(() => {
-      setHistData(generateHistoryData(selected.rssi));
-      setLoading(false);
-    }, 600);
-    return () => clearTimeout(t);
-  }, [selectedId, selected.rssi]);
-
-  const congestionScore = Math.round((networks.filter(n => n.channel === 6 || n.channel === 1 || n.channel === 11).length / networks.length) * 10);
+  const congestionScore = Math.round((networks.filter(n => n.band === "2.4GHz" && [1, 6, 11].includes(n.channel)).length / networks.length) * 10);
   const color = getSignalColor(selected.rssi);
   const unsupportedConnectionText = "Not supported on this browser";
 
@@ -729,7 +676,7 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
               {speedTest.testing
                 ? "Testing..."
                 : speedTest.rttMs === null && speedTest.downloadMbps === null
-                  ? "Run test"
+                  ? speedTest.error ? "Failed" : "Run test"
                   : `${speedTest.rttMs === null ? "--" : `${speedTest.rttMs} ms`} · ${speedTest.downloadMbps === null ? "--" : `${speedTest.downloadMbps} Mbps`}`}
             </div>
           </div>
@@ -807,9 +754,7 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
               </span>
             </div>
           </div>
-          {loading ? (
-            Array(4).fill(0).map((_, i) => <SkeletonNetworkItem key={i} />)
-          ) : networks.length === 0 ? (
+          {networks.length === 0 ? (
             <EmptyState />
           ) : (
             networks
@@ -873,13 +818,13 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
                   <XAxis dataKey="t" tick={{ fontSize: 10, fill: "#4B5468", fontFamily: "JetBrains Mono" }} tickLine={false} axisLine={false} interval={11} />
                   <YAxis domain={["auto", "auto"]} tick={{ fontSize: 10, fill: "#4B5468", fontFamily: "JetBrains Mono" }} tickLine={false} axisLine={false} />
                   <Tooltip content={<CustomTooltip />} />
-                  <Area type="monotone" dataKey="v" stroke={color} strokeWidth={2} fill="url(#sigGrad)" dot={false} activeDot={{ r: 4, fill: color }} />
+                  <Area type="monotone" dataKey="v" stroke={color} strokeWidth={2} fill="url(#sigGrad)" isAnimationActive={false} dot={false} activeDot={{ r: 4, fill: color }} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
 
             <div style={{ display: "flex", justifyContent: "space-between", padding: "0 4px" }}>
-              <span style={{ fontSize: 10, color: "#4B5468" }}>60s ago</span>
+              <span style={{ fontSize: 10, color: "#4B5468" }}>3 min ago</span>
               <span style={{ fontSize: 10, color: "#4B5468" }}>Live</span>
             </div>
           </div>
@@ -893,14 +838,9 @@ function Dashboard({ networks, selectedId, onSelect, onDetail, connection }: {
 
 function NetworkDetail({ net, onBack }: { net: Network; onBack: () => void }) {
   const color = getSignalColor(net.rssi);
-  const histData = generateHistoryData(net.rssi, 80);
+  const histData = useLiveHistory(net, 80);
 
-  const dBmScale = [
-    { range: "-30 to -50", label: "Excellent", color: "#22C55E", desc: "Full bars. HD streaming, gaming." },
-    { range: "-50 to -65", label: "Good", color: "#3B82F6", desc: "Solid connection. Most tasks work." },
-    { range: "-65 to -75", label: "Fair", color: "#F59E0B", desc: "Usable. Expect some slowdowns." },
-    { range: "-75 to -90", label: "Weak", color: "#EF4444", desc: "Marginal. May drop connection." },
-  ];
+  const dBmScale = Object.values(SIGNAL_LEVELS);
 
   const stats = [
     { label: "Frequency", value: `${net.frequency} MHz`, mono: true },
@@ -975,7 +915,7 @@ function NetworkDetail({ net, onBack }: { net: Network; onBack: () => void }) {
               <XAxis dataKey="t" tick={{ fontSize: 10, fill: "#4B5468", fontFamily: "JetBrains Mono" }} tickLine={false} axisLine={false} interval={15} />
               <YAxis domain={["auto", "auto"]} tick={{ fontSize: 10, fill: "#4B5468", fontFamily: "JetBrains Mono" }} tickLine={false} axisLine={false} />
               <Tooltip content={<CustomTooltip />} />
-              <Area type="monotone" dataKey="v" stroke={color} strokeWidth={2} fill="url(#detailGrad)" dot={false} activeDot={{ r: 4, fill: color }} />
+              <Area type="monotone" dataKey="v" stroke={color} strokeWidth={2} fill="url(#detailGrad)" isAnimationActive={false} dot={false} activeDot={{ r: 4, fill: color }} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -994,7 +934,7 @@ function NetworkDetail({ net, onBack }: { net: Network; onBack: () => void }) {
             </div>
           ))}
           {/* Visual scale bar */}
-          <div style={{ marginTop: 12, height: 8, borderRadius: 999, background: "linear-gradient(to right, #EF4444, #F59E0B, #3B82F6, #22C55E)", position: "relative" }}>
+          <div style={{ marginTop: 12, height: 8, borderRadius: 999, background: "linear-gradient(to right, #EF4444 0 41.7%, #F59E0B 41.7% 58.3%, #22C55E 58.3%)", position: "relative" }}>
             {/* Marker */}
             {(() => {
               const pct = Math.max(0, Math.min(100, ((net.rssi - (-90)) / ((-30) - (-90))) * 100));
@@ -1027,10 +967,9 @@ function Analytics({ networks }: { networks: Network[] }) {
   const worstNetwork = sorted[sorted.length - 1];
   const mostSecure = networks.filter(n => n.security === "WPA3")[0] || networks[0];
 
-  // Channel congestion
-  const channelCounts: Record<number, number> = {};
-  networks.forEach(n => { channelCounts[n.channel] = (channelCounts[n.channel] || 0) + 1; });
-  const mostCongestedChannel = Object.entries(channelCounts).sort((a, b) => Number(b[1]) - Number(a[1]))[0];
+  // Channel congestion, keyed by band and channel
+  const congestion = getChannelCongestion(networks);
+  const mostCongested = congestion[0];
 
   // Security distribution
   const secDist: Record<string, number> = {};
@@ -1044,9 +983,17 @@ function Analytics({ networks }: { networks: Network[] }) {
     fill: getSignalColor(n.rssi),
   }));
 
-  // Channel heatmap data
-  const channels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 36, 44, 48, 149, 153];
-  const heatData = channels.map(ch => ({ ch: ch.toString(), count: channelCounts[ch] || 0 }));
+  // Channel heatmap data, one group per band
+  const defaultChannels: Record<Band, number[]> = {
+    "2.4GHz": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    "5GHz": [36, 44, 48, 149, 153],
+    "6GHz": [],
+  };
+  const heatGroups = (Object.keys(defaultChannels) as Band[]).map(band => {
+    const inBand = congestion.filter(c => c.band === band);
+    const channels = [...new Set([...defaultChannels[band], ...inBand.map(c => c.channel)])].sort((a, b) => a - b);
+    return { band, cells: channels.map(ch => ({ ch, count: inBand.find(c => c.channel === ch)?.count ?? 0 })) };
+  }).filter(group => group.cells.length > 0);
 
   // Trend data
   const trendData = Array.from({ length: 20 }, (_, i) => ({
@@ -1067,8 +1014,8 @@ function Analytics({ networks }: { networks: Network[] }) {
       <div style={{ display: "flex", gap: 12, marginBottom: 24, overflowX: "auto", paddingBottom: 4 }}>
         <div className="glass-card" style={{ flex: 1, minWidth: 200, borderRadius: 12, padding: "18px 20px" }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: "#8B93A7", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8 }}>Most Congested Channel</div>
-          <div className="font-mono" style={{ fontSize: 24, fontWeight: 700, color: "#F59E0B" }}>Ch {mostCongestedChannel[0]}</div>
-          <div style={{ fontSize: 12, color: "#8B93A7", marginTop: 4 }}>{mostCongestedChannel[1]} networks competing</div>
+          <div className="font-mono" style={{ fontSize: 24, fontWeight: 700, color: "#F59E0B" }}>Ch {mostCongested.channel}</div>
+          <div style={{ fontSize: 12, color: "#8B93A7", marginTop: 4 }}>{mostCongested.band} · {mostCongested.count} {mostCongested.count === 1 ? "network" : "networks"}</div>
         </div>
         <div className="glass-card" style={{ flex: 1, minWidth: 200, borderRadius: 12, padding: "18px 20px" }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: "#8B93A7", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8 }}>Most Secure</div>
@@ -1140,34 +1087,39 @@ function Analytics({ networks }: { networks: Network[] }) {
         {/* Channel congestion heatmap */}
         <div style={{ background: "#141821", border: "1px solid #1F2430", borderRadius: 12, padding: "20px" }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: "#8B93A7", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 16 }}>Channel Congestion</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {heatData.map((d) => {
-              const intensity = d.count === 0 ? 0 : d.count === 1 ? 0.35 : d.count === 2 ? 0.65 : 1;
-              const bg = d.count === 0 ? "#1F2430"
-                : d.count === 1 ? "rgba(59,130,246,0.4)"
-                : d.count === 2 ? "rgba(245,158,11,0.6)"
-                : "rgba(239,68,68,0.8)";
-              return (
-                <div
-                  key={d.ch}
-                  title={`Ch ${d.ch}: ${d.count} networks`}
-                  style={{
-                    width: 44, height: 44, borderRadius: 8,
-                    background: bg,
-                    border: "1px solid rgba(255,255,255,0.06)",
-                    display: "flex", flexDirection: "column",
-                    alignItems: "center", justifyContent: "center",
-                    cursor: "default",
-                    opacity: intensity === 0 ? 0.5 : 1,
-                    transition: "transform 0.15s",
-                  }}
-                >
-                  <span className="font-mono" style={{ fontSize: 11, fontWeight: 700, color: d.count > 0 ? "#F5F7FA" : "#4B5468" }}>{d.ch}</span>
-                  {d.count > 0 && <span style={{ fontSize: 9, color: "rgba(255,255,255,0.6)" }}>{d.count}</span>}
-                </div>
-              );
-            })}
-          </div>
+          {heatGroups.map((group) => (
+            <div key={group.band} style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 11, color: "#8B93A7", marginBottom: 6 }}>{group.band}</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {group.cells.map((d) => {
+                const intensity = d.count === 0 ? 0 : d.count === 1 ? 0.35 : d.count === 2 ? 0.65 : 1;
+                const bg = d.count === 0 ? "#1F2430"
+                  : d.count === 1 ? "rgba(59,130,246,0.4)"
+                  : d.count === 2 ? "rgba(245,158,11,0.6)"
+                  : "rgba(239,68,68,0.8)";
+                return (
+                  <div
+                    key={d.ch}
+                    title={`${group.band} ch ${d.ch}: ${d.count} networks`}
+                    style={{
+                      width: 44, height: 44, borderRadius: 8,
+                      background: bg,
+                      border: "1px solid rgba(255,255,255,0.06)",
+                      display: "flex", flexDirection: "column",
+                      alignItems: "center", justifyContent: "center",
+                      cursor: "default",
+                      opacity: intensity === 0 ? 0.5 : 1,
+                      transition: "transform 0.15s",
+                    }}
+                  >
+                    <span className="font-mono" style={{ fontSize: 11, fontWeight: 700, color: d.count > 0 ? "#F5F7FA" : "#4B5468" }}>{d.ch}</span>
+                    {d.count > 0 && <span style={{ fontSize: 9, color: "rgba(255,255,255,0.6)" }}>{d.count}</span>}
+                  </div>
+                );
+              })}
+            </div>
+            </div>
+          ))}
           <div style={{ display: "flex", gap: 12, marginTop: 14, alignItems: "center" }}>
             <span style={{ fontSize: 11, color: "#4B5468" }}>Clear</span>
             {["rgba(59,130,246,0.4)", "rgba(245,158,11,0.6)", "rgba(239,68,68,0.8)"].map((c, i) => (

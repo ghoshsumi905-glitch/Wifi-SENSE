@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { withTimeout } from "../utils/withTimeout";
+
+const LOOKUP_TIMEOUT_MS = 5000;
 
 interface IpWhoIsResponse {
   success?: boolean;
@@ -19,6 +22,7 @@ interface IpApiCoResponse {
   country_name?: string;
   country?: string;
   org?: string;
+  error?: boolean;
 }
 
 interface IpInfoState {
@@ -43,15 +47,18 @@ export function useIpInfo() {
   });
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+
+    const getJson = <T,>(url: string) =>
+      withTimeout(LOOKUP_TIMEOUT_MS, controller.signal, async (signal) => {
+        const response = await fetch(url, { cache: "no-store", signal });
+        return response.ok ? ((await response.json()) as T) : null;
+      });
 
     const fromIpWhoIs = async (): Promise<Omit<IpInfoState, "loading" | "error"> | null> => {
       try {
-        const response = await fetch("https://ipwho.is/", { cache: "no-store" });
-        if (!response.ok) return null;
-
-        const payload = (await response.json()) as IpWhoIsResponse;
-        if (!payload.success) return null;
+        const payload = await getJson<IpWhoIsResponse>("https://ipwho.is/");
+        if (!payload?.success) return null;
 
         return {
           ip: payload.ip ?? null,
@@ -67,10 +74,9 @@ export function useIpInfo() {
 
     const fromIpApiCo = async (): Promise<Omit<IpInfoState, "loading" | "error"> | null> => {
       try {
-        const response = await fetch("https://ipapi.co/json/", { cache: "no-store" });
-        if (!response.ok) return null;
+        const payload = await getJson<IpApiCoResponse>("https://ipapi.co/json/");
+        if (!payload || payload.error || !payload.ip) return null;
 
-        const payload = (await response.json()) as IpApiCoResponse;
         return {
           ip: payload.ip ?? null,
           city: payload.city ?? null,
@@ -89,7 +95,7 @@ export function useIpInfo() {
       for (const provider of providers) {
         const result = await provider();
         if (!result) continue;
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
 
         setState({
           ...result,
@@ -99,7 +105,7 @@ export function useIpInfo() {
         return;
       }
 
-      if (cancelled) return;
+      if (controller.signal.aborted) return;
       setState((prev) => ({
         ...prev,
         loading: false,
@@ -110,7 +116,7 @@ export function useIpInfo() {
     fetchIpInfo();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 

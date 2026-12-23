@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { withTimeout } from "../utils/withTimeout";
 
 const LATENCY_ENDPOINT = "/robots.txt";
 const DOWNLOAD_ENDPOINT = "https://speed.cloudflare.com/__down?bytes=1000000";
@@ -8,62 +9,74 @@ function toRounded(value: number, digits = 2) {
   return Math.round(value * factor) / factor;
 }
 
-async function measureLatencyMs() {
+async function measureLatencyMs(parent: AbortSignal) {
   const samples: number[] = [];
 
   for (let i = 0; i < 3; i += 1) {
     const start = performance.now();
-    await fetch(`${LATENCY_ENDPOINT}?t=${Date.now()}-${i}`, { cache: "no-store" });
+    await withTimeout(5000, parent, async (signal) => {
+      const response = await fetch(`${LATENCY_ENDPOINT}?t=${Date.now()}-${i}`, { cache: "no-store", signal });
+      if (!response.ok) throw new Error(`Latency test failed with status ${response.status}`);
+      await response.arrayBuffer();
+    });
     samples.push(performance.now() - start);
   }
 
-  if (samples.length === 0) return null;
-  const avg = samples.reduce((sum, value) => sum + value, 0) / samples.length;
-  return toRounded(avg, 1);
+  return toRounded(samples.reduce((sum, value) => sum + value, 0) / samples.length, 1);
 }
 
-async function measureDownloadMbps() {
-  const start = performance.now();
-  const response = await fetch(`${DOWNLOAD_ENDPOINT}&t=${Date.now()}`, { cache: "no-store" });
+async function measureDownloadMbps(parent: AbortSignal) {
+  return withTimeout(15000, parent, async (signal) => {
+    const start = performance.now();
+    const response = await fetch(`${DOWNLOAD_ENDPOINT}&t=${Date.now()}`, { cache: "no-store", signal });
+    if (!response.ok) throw new Error(`Download test failed with status ${response.status}`);
 
-  if (!response.ok) {
-    throw new Error(`Throughput test failed with status ${response.status}`);
-  }
+    const blob = await response.blob();
+    const elapsedSeconds = (performance.now() - start) / 1000;
+    return toRounded((blob.size * 8) / 1_000_000 / elapsedSeconds, 2);
+  });
+}
 
-  const blob = await response.blob();
-  const elapsedSeconds = (performance.now() - start) / 1000;
-  if (elapsedSeconds <= 0) return null;
-
-  const megaBits = (blob.size * 8) / 1_000_000;
-  return toRounded(megaBits / elapsedSeconds, 2);
+function describeError(error: unknown) {
+  if (error instanceof DOMException && error.name === "AbortError") return "The test timed out.";
+  if (error instanceof TypeError) return "Network request failed. You may be offline, or the test server is blocked.";
+  return error instanceof Error ? error.message : "Speed test failed.";
 }
 
 export function useLiveSpeedTest() {
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [downloadMbps, setDownloadMbps] = useState<number | null>(null);
   const [testing, setTesting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => controllerRef.current?.abort(), []);
 
   const runTest = useCallback(async () => {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+
     setTesting(true);
+    setError(null);
+    setRttMs(null);
+    setDownloadMbps(null);
 
     try {
-      const [latencyResult, throughputResult] = await Promise.allSettled([
-        measureLatencyMs(),
-        measureDownloadMbps(),
-      ]);
+      // One after the other, so the download does not inflate latency.
+      const latency = await measureLatencyMs(controller.signal);
+      if (controller.signal.aborted) return;
+      setRttMs(latency);
 
-      setRttMs(latencyResult.status === "fulfilled" ? latencyResult.value : null);
-      setDownloadMbps(throughputResult.status === "fulfilled" ? throughputResult.value : null);
+      const speed = await measureDownloadMbps(controller.signal);
+      if (controller.signal.aborted) return;
+      setDownloadMbps(speed);
+    } catch (err) {
+      if (!controller.signal.aborted) setError(describeError(err));
     } finally {
-      setTesting(false);
+      if (!controller.signal.aborted) setTesting(false);
     }
   }, []);
 
-  return {
-    rttMs,
-    downloadMbps,
-    testing,
-    runTest,
-  };
+  return { rttMs, downloadMbps, testing, error, runTest };
 }
-
